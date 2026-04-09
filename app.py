@@ -1,244 +1,177 @@
 import os
-import json
-from flask import Flask, render_template, request, jsonify, session, redirect, url_for
-import firebase_admin
-from firebase_admin import credentials, db
+from flask import Flask, render_template, request, jsonify
+from flask_sqlalchemy import SQLAlchemy
 from datetime import datetime
-import pytz
-import traceback
 
 app = Flask(__name__)
-app.secret_key = os.getenv("FLASK_SECRET_KEY", "pec_attendance_system_2026")
 
-# DEBUG ENABLE
-app.config['PROPAGATE_EXCEPTIONS'] = True
+# --- DATABASE & PATH CONFIGURATION ---
+# os.path.abspath is critical for hosting; it ensures the .db file is 
+# created and found in the same folder as this script.
+basedir = os.path.abspath(os.path.dirname(__file__))
+app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///' + os.path.join(basedir, 'attendance.db')
+app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+app.config['SECRET_KEY'] = 'pec_attendance_system_secret'
 
+db = SQLAlchemy(app)
 
-# 🔥 GLOBAL ERROR HANDLER (VERY IMPORTANT)
-@app.errorhandler(Exception)
-def handle_exception(e):
-    print("🔥 ERROR OCCURRED:")
-    traceback.print_exc()
-    return "Internal Server Error - Check Terminal", 500
+# --- DATABASE MODELS ---
 
+class Student(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    roll = db.Column(db.String(20), unique=True, nullable=False)
+    name = db.Column(db.String(100), nullable=False)
+    dept = db.Column(db.String(50), nullable=False)
+    batch = db.Column(db.String(20), nullable=False) # e.g., 2022-2026
+    sec = db.Column(db.String(10), nullable=False)
 
-# --- FIREBASE SETUP ---
-if not firebase_admin._apps:
-    try:
-        service_account_info = os.getenv('FIREBASE_SERVICE_ACCOUNT')
+class Attendance(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    roll = db.Column(db.String(20), db.ForeignKey('student.roll'), nullable=False)
+    date = db.Column(db.String(20), nullable=False) # Format: YYYY-MM-DD
+    period = db.Column(db.String(5), nullable=False) # P1, P2... P8
+    status = db.Column(db.String(10), nullable=False) # P, A, OD
+    subject = db.Column(db.String(100))
 
-        if service_account_info:
-            key_dict = json.loads(service_account_info)
-
-            if "private_key" in key_dict:
-                key_dict["private_key"] = key_dict["private_key"].replace('\\n', '\n')
-
-            cred = credentials.Certificate(key_dict)
-        else:
-            cred = credentials.Certificate("serviceAccountKey.json")
-
-        firebase_admin.initialize_app(cred, {
-            'databaseURL': 'https://newattendance-39e26-default-rtdb.asia-southeast1.firebasedatabase.app'
-        })
-
-        print("✅ Firebase Connected")
-
-    except Exception as e:
-        print("🔥 Firebase Error:", e)
-
-
-# --- IST TIME ---
-def get_ist_info():
-    tz = pytz.timezone('Asia/Kolkata')
-    now = datetime.now(tz)
-    return now.strftime("%Y-%m-%d"), now.strftime("%A"), now.time()
-
-
-# --- ROUTES ---
+# --- PAGE ROUTES ---
 
 @app.route('/')
-def index():
-    return render_template('login.html')
-
-
-@app.route('/login', methods=['POST'])
-def login():
-    uid = request.form.get('username', '').strip()
-    pwd = request.form.get('password', '').strip()
-    role = request.form.get('role')
-
-    print("LOGIN:", uid, role)
-
-    # ADMIN
-    if role == 'admin' and uid == 'admin' and pwd == 'admin':
-        session['user'] = 'admin'
-        session['role'] = 'admin'
-        session['name'] = 'Administrator'
-        session['dept'] = 'System'
-        return redirect('/admin')
-
-    # FACULTY
-    if role == 'faculty':
-        f_data = db.reference(f'Faculty/{uid}').get()
-        print("FACULTY DATA:", f_data)
-
-        if f_data and str(f_data.get('password')) == str(pwd):
-            session['user'] = uid
-            session['role'] = 'faculty'
-            session['name'] = f_data.get('name', 'Professor')
-            session['dept'] = f_data.get('dept', 'General')
-            return redirect('/faculty')
-
-    return "Login Failed"
-
-
-@app.route('/faculty')
-def faculty_page():
-    print("SESSION:", session)
-
-    if session.get('role') != 'faculty':
-        return redirect('/')
-
-    try:
-        _, day_str, current_time = get_ist_info()
-        timetable = db.reference('Timetable').get()
-
-        print("TIMETABLE:", timetable)
-
-        assigned_slots = []
-
-        if not isinstance(timetable, dict):
-            return render_template('faculty_mark.html', slots=[])
-
-        current_user = str(session.get('user') or "").lower()
-
-        for dept, batches in timetable.items():
-            if not isinstance(batches, dict):
-                continue
-
-            for batch, years in batches.items():
-                if not isinstance(years, dict):
-                    continue
-
-                for year_label, sections in years.items():
-                    if not isinstance(sections, dict):
-                        continue
-
-                    # CASE 1: Day directly
-                    if day_str in sections:
-                        process_slots(
-                            sections[day_str], dept, batch, year_label,
-                            assigned_slots, current_time, current_user
-                        )
-                    else:
-                        # CASE 2: Section -> Day
-                        for sec, days in sections.items():
-                            if isinstance(days, dict) and day_str in days:
-                                process_slots(
-                                    days[day_str], dept, batch, sec,
-                                    assigned_slots, current_time, current_user
-                                )
-
-        print("SLOTS:", assigned_slots)
-
-        return render_template('faculty_mark.html', slots=assigned_slots)
-
-    except Exception:
-        traceback.print_exc()
-        return "Faculty Page Error", 500
-
-
-def process_slots(day_data, dept, batch, sec, assigned_slots, current_time, current_user):
-    if not isinstance(day_data, dict):
-        return
-
-    for period, info in day_data.items():
-        if not isinstance(info, dict):
-            continue
-
-        faculty_name = str(info.get('faculty') or "").lower()
-
-        if faculty_name == current_user:
-            try:
-                time_str = info.get('time')
-
-                if not time_str or '-' not in time_str:
-                    continue
-
-                start_str, end_str = time_str.split('-')
-
-                start = datetime.strptime(start_str.strip(), "%H:%M").time()
-                end = datetime.strptime(end_str.strip(), "%H:%M").time()
-
-                if start <= current_time <= end:
-                    assigned_slots.append({
-                        'dept': dept,
-                        'batch': batch,
-                        'sec': sec,
-                        'period': period,
-                        'subject': info.get('subject') or 'N/A',
-                        'time': time_str
-                    })
-
-            except Exception as e:
-                print("Time Error:", e)
-
-
-# --- API ---
-
-@app.route('/api/get_students')
-def get_students():
-    try:
-        dept = request.args.get('dept')
-        batch = request.args.get('batch')
-        sec = request.args.get('sec')
-
-        path = f"Students/{dept}/{batch}/{sec}"
-        data = db.reference(path).get()
-
-        return jsonify(data if data else {})
-
-    except Exception:
-        traceback.print_exc()
-        return jsonify({"error": "Server error"}), 500
-
-
-@app.route('/api/submit_attendance', methods=['POST'])
-def submit_attendance():
-    try:
-        d = request.json
-        date_str, _, _ = get_ist_info()
-
-        ref = db.reference(f"Attendance/{d['dept']}/{d['batch']}/{d['sec']}/{date_str}")
-
-        for roll, info in d['records'].items():
-            ref.child(roll).update({
-                "name": info.get('name'),
-                d['period']: {
-                    "status": info.get('status'),
-                    "subject": d.get('subject', 'N/A')
-                }
-            })
-
-        return jsonify({"status": "success"})
-
-    except Exception:
-        traceback.print_exc()
-        return jsonify({"error": "Failed"}), 500
-
-
-@app.route('/admin')
-def admin_page():
-    if session.get('role') != 'admin':
-        return redirect('/')
+def admin_stats():
+    """Renders the main Admin Dashboard."""
     return render_template('admin_stats.html')
 
+@app.route('/faculty')
+def faculty_mark():
+    """Renders the Faculty Marking Portal."""
+    return render_template('faculty_mark.html')
 
 @app.route('/logout')
 def logout():
-    session.clear()
-    return redirect('/')
+    return "Logged out successfully", 200
 
+# --- SHARED API ROUTES ---
+
+@app.route('/api/admin/get_structure')
+def get_structure():
+    """Returns the Department -> Batch -> Section hierarchy for filter dropdowns."""
+    # This can be made dynamic by querying the Student table for unique values
+    structure = {
+        "CSE": {
+            "2022-2026": {"A": {}, "B": {}},
+            "2023-2027": {"A": {}, "B": {}}
+        },
+        "IT": {
+            "2022-2026": {"A": {}},
+            "2024-2028": {"A": {}, "B": {}}
+        },
+        "ECE": {
+            "2022-2026": {"A": {}, "B": {}, "C": {}}
+        }
+    }
+    return jsonify(structure)
+
+# --- ADMIN ANALYTICS API ---
+
+@app.route('/api/admin/get_report')
+def get_report():
+    """Fetches attendance for a specific class on a specific date."""
+    dept = request.args.get('dept')
+    batch = request.args.get('batch')
+    sec = request.args.get('sec')
+    date = request.args.get('date')
+
+    students = Student.query.filter_by(dept=dept, batch=batch, sec=sec).all()
+    
+    report = []
+    for s in students:
+        records = Attendance.query.filter_by(roll=s.roll, date=date).all()
+        # Initialize periods with "-" (Pending)
+        att_dict = {f"P{i}": {"status": "-", "subject": ""} for i in range(1, 9)}
+        
+        for r in records:
+            att_dict[r.period] = {"status": r.status, "subject": r.subject}
+            
+        report.append({
+            "roll": s.roll,
+            "name": s.name,
+            "attendance": att_dict
+        })
+    return jsonify(report)
+
+@app.route('/api/admin/get_student_cumulative_stats')
+def get_cumulative():
+    """Calculates subject-wise attendance percentage for a single student."""
+    roll = request.args.get('roll')
+    records = Attendance.query.filter_by(roll=roll).all()
+    
+    stats = {}
+    for r in records:
+        if r.subject not in stats:
+            stats[r.subject] = {"attended": 0, "total": 0}
+        stats[r.subject]["total"] += 1
+        # Include OD as 'Attended'
+        if r.status in ['P', 'OD', 'Present']:
+            stats[r.subject]["attended"] += 1
+            
+    return jsonify(stats)
+
+# --- FACULTY MARKING API ---
+
+@app.route('/api/faculty/get_students')
+def get_faculty_students():
+    """Fetches list of student names/rolls for the marking screen."""
+    dept = request.args.get('dept')
+    sec = request.args.get('sec')
+    batch = request.args.get('batch', '2022-2026')
+    
+    students = Student.query.filter_by(dept=dept, sec=sec, batch=batch).all()
+    return jsonify([{"roll": s.roll, "name": s.name} for s in students])
+
+@app.route('/api/faculty/submit_attendance', methods=['POST'])
+def submit_attendance():
+    """Bulk records attendance for a whole class for one period."""
+    data = request.json
+    try:
+        date = data.get('date')
+        period = data.get('period')
+        subject = data.get('subject')
+        attendance_entries = data.get('attendance') # List of {roll, status}
+
+        for entry in attendance_entries:
+            # Upsert logic: Update if existing, otherwise create
+            record = Attendance.query.filter_by(roll=entry['roll'], date=date, period=period).first()
+            if record:
+                record.status = entry['status']
+                record.subject = subject
+            else:
+                new_rec = Attendance(
+                    roll=entry['roll'], date=date, period=period,
+                    status=entry['status'], subject=subject
+                )
+                db.session.add(new_rec)
+        
+        db.session.commit()
+        return jsonify({"status": "success"})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({"status": "error", "message": str(e)}), 500
+
+# --- SERVER INITIALIZATION ---
 
 if __name__ == '__main__':
+    with app.app_context():
+        # Auto-create tables on start
+        db.create_all()
+        
+        # Seed dummy data if Student table is empty
+        if not Student.query.first():
+            demo_students = [
+                Student(roll="22CS001", name="Arun Kumar", dept="CSE", batch="2022-2026", sec="A"),
+                Student(roll="22CS002", name="Bhavya S", dept="CSE", batch="2022-2026", sec="A")
+            ]
+            db.session.bulk_save_objects(demo_students)
+            db.session.commit()
+            print("Database initialized with demo students.")
+
+    # Note: Use Gunicorn for production instead of app.run()
     app.run(debug=True)
