@@ -2,165 +2,143 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Mark Attendance | PEC Faculty</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Faculty Portal | PEC</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
-        body { font-family: 'Plus Jakarta Sans', sans-serif; background: #f8fafc; }
-        .glass-panel { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(10px); border: 1px solid rgba(0, 0, 0, 0.05); }
-        .status-btn { transition: all 0.2s ease; border: 1px solid #e2e8f0; }
-        .active-P { background-color: #10b981 !important; color: white !important; border-color: #10b981 !important; }
-        .active-A { background-color: #ef4444 !important; color: white !important; border-color: #ef4444 !important; }
-        .active-OD { background-color: #f59e0b !important; color: white !important; border-color: #f59e0b !important; }
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap');
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background: #F8FAFC; }
+        
+        .toggle-btn { transition: all 0.2s; border: 2px solid transparent; }
+        .btn-P.active { background: #10b981; color: white; border-color: #059669; shadow: 0 4px 10px rgba(16, 185, 129, 0.3); }
+        .btn-A.active { background: #ef4444; color: white; border-color: #dc2626; shadow: 0 4px 10px rgba(239, 68, 68, 0.3); }
+        .btn-OD.active { background: #3b82f6; color: white; border-color: #2563eb; shadow: 0 4px 10px rgba(59, 130, 246, 0.3); }
     </style>
 </head>
-<body class="p-4">
-    <div class="max-w-5xl mx-auto space-y-6">
-        
-        <nav class="glass-panel rounded-3xl p-5 flex justify-between items-center shadow-sm">
+<body class="p-4 md:p-8">
+    <div class="max-w-4xl mx-auto">
+        <div class="flex justify-between items-center mb-8">
             <div>
-                <h1 class="text-lg font-bold text-slate-900 leading-tight">{{ session.get('name', 'Faculty') }}</h1>
-                <p class="text-[10px] font-extrabold text-indigo-600 uppercase tracking-widest">{{ session.get('dept', 'PEC') }} Faculty</p>
+                <h1 class="text-2xl font-black text-slate-900">Mark Attendance</h1>
+                <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">Faculty Management System</p>
             </div>
-            <a href="/logout" class="bg-rose-50 px-4 py-2 rounded-xl text-xs font-bold text-rose-600 border border-rose-100">Logout</a>
-        </nav>
+            <a href="/" class="bg-slate-100 text-slate-600 px-4 py-2 rounded-xl text-xs font-bold">Back to Admin</a>
+        </div>
 
-        <div class="glass-panel rounded-[2rem] p-6 shadow-sm">
-            <h2 class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 italic">Available Classes (Current IST)</h2>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {% if slots %}
-                    {% for slot in slots %}
-                    <button onclick="loadClass('{{slot.dept}}', '{{slot.batch}}', '{{slot.sec}}', '{{slot.period}}', '{{slot.subject}}')"
-                            class="p-4 border border-slate-200 bg-white rounded-2xl hover:border-indigo-500 hover:ring-2 hover:ring-indigo-500/10 text-left transition-all">
-                        <div class="flex justify-between items-start">
-                            <span class="bg-indigo-100 text-indigo-700 px-2 py-1 rounded-md text-[9px] font-black uppercase">{{ slot.period }}</span>
-                            <span class="text-[10px] font-bold text-slate-400">{{ slot.time }}</span>
-                        </div>
-                        <h3 class="font-bold text-slate-800 mt-2">{{ slot.subject }}</h3>
-                        <p class="text-[10px] font-medium text-slate-500">{{ slot.dept }} • {{ slot.batch }} • {{ slot.sec }}</p>
-                    </button>
-                    {% endfor %}
-                {% else %}
-                    <div class="col-span-full py-8 text-center">
-                        <p class="text-slate-400 font-bold text-sm">No assigned periods found for you right now.</p>
-                    </div>
-                {% endif %}
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 bg-white p-6 rounded-[2rem] shadow-sm border border-slate-100 mb-8">
+            <div class="space-y-1">
+                <label class="text-[10px] font-black text-slate-400 uppercase">Subject</label>
+                <input type="text" id="subject-name" placeholder="E.g. Java" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-sm outline-none focus:ring-2 ring-indigo-500/20">
+            </div>
+            <div class="space-y-1">
+                <label class="text-[10px] font-black text-slate-400 uppercase">Period</label>
+                <select id="period-select" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-sm outline-none">
+                    <option value="P1">Period 1</option><option value="P2">Period 2</option>
+                    <option value="P3">Period 3</option><option value="P4">Period 4</option>
+                    <option value="P5">Period 5</option><option value="P6">Period 6</option>
+                    <option value="P7">Period 7</option><option value="P8">Period 8</option>
+                </select>
+            </div>
+            <div class="space-y-1">
+                <label class="text-[10px] font-black text-slate-400 uppercase">Class Filter</label>
+                <div class="flex gap-2">
+                    <select id="dept-select" class="w-1/2 bg-slate-50 border border-slate-200 rounded-xl p-2 text-sm outline-none">
+                        <option value="CSE">CSE</option><option value="IT">IT</option>
+                    </select>
+                    <select id="sec-select" onchange="fetchStudents()" class="w-1/2 bg-slate-50 border border-slate-200 rounded-xl p-2 text-sm outline-none">
+                        <option value="">Sec</option><option value="A">A</option><option value="B">B</option>
+                    </select>
+                </div>
+            </div>
+            <div class="space-y-1">
+                <label class="text-[10px] font-black text-slate-400 uppercase">Date</label>
+                <input type="date" id="date-pick" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-sm outline-none">
             </div>
         </div>
 
-        <div id="marking-area" class="hidden space-y-4 pb-20">
-            <div class="glass-panel rounded-[2rem] p-6 shadow-xl border-t-4 border-indigo-600">
-                <div class="flex flex-wrap justify-between items-center gap-4 mb-6">
-                    <div>
-                        <h2 id="display-class" class="text-xl font-black text-slate-900 leading-tight"></h2>
-                        <p id="display-period" class="text-[10px] font-bold text-slate-400 uppercase tracking-widest"></p>
-                    </div>
-                    <div class="flex gap-2">
-                        <button onclick="markAll('P')" class="bg-emerald-50 text-emerald-600 border border-emerald-200 px-4 py-2 rounded-xl text-[10px] font-black uppercase hover:bg-emerald-600 hover:text-white transition-all">All Present</button>
-                        <button onclick="submitAttendance()" class="bg-slate-900 text-white px-6 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg hover:bg-indigo-600 transition-all">Submit to Cloud</button>
-                    </div>
-                </div>
-
-                <div id="student-list" class="space-y-2 border-t pt-4">
-                    </div>
+        <div class="bg-white rounded-[2rem] shadow-xl border border-slate-100 overflow-hidden">
+            <div class="p-6 border-b border-slate-50 flex justify-between items-center bg-slate-50/50">
+                <span class="text-xs font-black text-slate-500 uppercase">Student List</span>
+                <span id="student-count" class="text-[10px] font-bold bg-indigo-100 text-indigo-600 px-2 py-1 rounded-lg">0 Students</span>
+            </div>
+            <div id="student-container" class="divide-y divide-slate-50 max-h-[500px] overflow-y-auto">
+                <div class="p-12 text-center text-slate-400 italic text-sm">Select filters to load class list.</div>
+            </div>
+            <div class="p-6 bg-slate-50 border-t border-slate-100">
+                <button onclick="submitAttendance()" class="w-full bg-indigo-600 text-white font-black py-4 rounded-2xl shadow-lg shadow-indigo-200 hover:bg-indigo-700 transition-all">Submit Attendance</button>
             </div>
         </div>
     </div>
 
     <script>
-        let currentClass = {};
-        let currentSubject = "";
-        let students = [];
+        document.getElementById('date-pick').valueAsDate = new Date();
+        let studentList = [];
 
-        async function loadClass(dept, batch, sec, period, subject) {
-            currentClass = { dept, batch, sec, period };
-            currentSubject = subject;
-            
-            document.getElementById('display-period').innerText = `${period} | ${subject}`;
-            document.getElementById('display-class').innerText = `${dept} ${batch} - ${sec}`;
-            
-            const listContainer = document.getElementById('student-list');
-            listContainer.innerHTML = '<div class="py-10 text-center text-slate-400 animate-pulse font-bold">Connecting to Database...</div>';
-            document.getElementById('marking-area').classList.remove('hidden');
-            document.getElementById('marking-area').scrollIntoView({ behavior: 'smooth' });
+        async function fetchStudents() {
+            const dept = document.getElementById('dept-select').value;
+            const sec = document.getElementById('sec-select').value;
+            if(!dept || !sec) return;
+
+            const container = document.getElementById('student-container');
+            container.innerHTML = '<div class="p-12 text-center text-indigo-500 font-bold animate-pulse">Loading Students...</div>';
 
             try {
-                const url = `/api/get_students?dept=${encodeURIComponent(dept)}&batch=${encodeURIComponent(batch)}&sec=${encodeURIComponent(sec)}`;
-                const res = await fetch(url);
-                const data = await res.json();
+                const res = await fetch(`/api/faculty/get_students?dept=${dept}&sec=${sec}&batch=2022-2026`);
+                studentList = await res.json();
                 
-                if (!res.ok || !data || Object.keys(data).length === 0) {
-                    listContainer.innerHTML = `<div class="p-8 text-center text-rose-500 font-bold bg-rose-50 rounded-2xl">No students found in ${dept}/${batch}/${sec}.</div>`;
-                    return;
-                }
-
-                students = Object.keys(data).map(roll => ({
-                    roll: roll,
-                    name: data[roll].name,
-                    status: 'P' 
-                })).sort((a, b) => a.roll.localeCompare(b.roll));
+                document.getElementById('student-count').innerText = `${studentList.length} Students`;
                 
-                renderList();
-            } catch (e) { 
-                console.error("Fetch Error:", e);
-                alert("Failed to load students. Check server logs."); 
-            }
-        }
-
-        function renderList() {
-            const container = document.getElementById('student-list');
-            container.innerHTML = students.map(s => `
-                <div class="flex items-center justify-between p-3 bg-white border border-slate-100 rounded-2xl shadow-sm hover:shadow-md transition-shadow">
-                    <div class="flex-1 min-w-0 pr-4">
-                        <p class="text-[11px] font-black text-slate-800 truncate uppercase">${s.name}</p>
-                        <p class="text-[9px] font-bold text-slate-400 tracking-tighter">${s.roll}</p>
+                container.innerHTML = studentList.map(s => `
+                    <div class="p-4 flex items-center justify-between hover:bg-slate-50/50 transition-all" id="row-${s.roll}">
+                        <div>
+                            <div class="font-black text-slate-800 text-sm">${s.roll}</div>
+                            <div class="text-[10px] font-bold text-slate-400 uppercase">${s.name}</div>
+                        </div>
+                        <div class="flex gap-2" data-roll="${s.roll}">
+                            <button onclick="setStatus('${s.roll}', 'P')" class="btn-P toggle-btn w-10 h-10 rounded-xl bg-slate-100 text-slate-400 font-black text-xs active">P</button>
+                            <button onclick="setStatus('${s.roll}', 'A')" class="btn-A toggle-btn w-10 h-10 rounded-xl bg-slate-100 text-slate-400 font-black text-xs">A</button>
+                            <button onclick="setStatus('${s.roll}', 'OD')" class="btn-OD toggle-btn w-10 h-10 rounded-xl bg-slate-100 text-slate-400 font-black text-xs">OD</button>
+                        </div>
                     </div>
-                    
-                    <div class="flex bg-slate-50 p-1 rounded-xl">
-                        <button onclick="setStatus('${s.roll}', 'P')" class="status-btn px-4 py-1.5 rounded-lg text-[10px] font-black ${s.status === 'P' ? 'active-P' : 'text-slate-400'}">P</button>
-                        <button onclick="setStatus('${s.roll}', 'A')" class="status-btn px-4 py-1.5 rounded-lg text-[10px] font-black ${s.status === 'A' ? 'active-A' : 'text-slate-400'}">A</button>
-                        <button onclick="setStatus('${s.roll}', 'OD')" class="status-btn px-4 py-1.5 rounded-lg text-[10px] font-black ${s.status === 'OD' ? 'active-OD' : 'text-slate-400'}">OD</button>
-                    </div>
-                </div>
-            `).join('');
+                `).join('');
+                
+                // Set default status to Present for all
+                studentList.forEach(s => s.status = 'P');
+            } catch(e) { container.innerHTML = '<div class="p-12 text-center text-red-500 font-bold">Error loading class.</div>'; }
         }
 
         function setStatus(roll, status) {
-            const index = students.findIndex(x => x.roll === roll);
-            if(index !== -1) students[index].status = status;
-            renderList();
-        }
+            const student = studentList.find(s => s.roll === roll);
+            if(student) student.status = status;
 
-        function markAll(status) {
-            students.forEach(s => s.status = status);
-            renderList();
+            // UI Update
+            const parent = document.querySelector(`[data-roll="${roll}"]`);
+            parent.querySelectorAll('button').forEach(btn => btn.classList.remove('active'));
+            parent.querySelector(`.btn-${status}`).classList.add('active');
         }
 
         async function submitAttendance() {
-            if(!confirm(`Confirm ${currentSubject} attendance for ${currentClass.sec}?`)) return;
+            const subject = document.getElementById('subject-name').value;
+            if(!subject) return alert("Please enter subject name.");
 
-            const records = {};
-            students.forEach(s => {
-                records[s.roll] = { name: s.name, status: s.status };
-            });
+            const payload = {
+                date: document.getElementById('date-pick').value,
+                period: document.getElementById('period-select').value,
+                subject: subject,
+                attendance: studentList.map(s => ({ roll: s.roll, status: s.status }))
+            };
 
             try {
-                const res = await fetch('/api/submit_attendance', {
+                const res = await fetch('/api/faculty/submit_attendance', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ ...currentClass, subject: currentSubject, records })
+                    body: JSON.stringify(payload)
                 });
-
-                if (res.ok) {
-                    alert("✅ Attendance updated in Firebase!");
-                    location.reload();
-                } else {
-                    alert("❌ Server Error: Could not save data.");
+                const result = await res.json();
+                if(result.status === 'success') {
+                    alert("Attendance Recorded Successfully!");
                 }
-            } catch (e) {
-                alert("Network error. Check connection.");
-            }
+            } catch(e) { alert("Error submitting attendance."); }
         }
     </script>
 </body>
